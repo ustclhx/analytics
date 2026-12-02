@@ -38,7 +38,18 @@
 
 ## 新站接入
 
-每个项目建两个 site：生产 `<项目名>`、staging `<项目名>-staging`。目标与自定义属性清单见模板仓库 `docs/analytics.md` §4，然后在项目里填 `PLAUSIBLE_DOMAIN` 与 `PLAUSIBLE_HOST=https://stats.ganjiday.com`。
+每个项目建两个 site：生产 `<项目名>`、staging `<项目名>-staging`。先在项目里填 `PLAUSIBLE_DOMAIN`（多站用 `PLAUSIBLE_SITES`）与 `PLAUSIBLE_HOST=https://stats.ganjiday.com`，
+然后在模板或衍生项目仓库中运行模板命令，由它经 SSH 调用 `bin/plausible rpc` 建 site、事件目标和自定义属性（只增不删，可重复执行）：
+
+```bash
+pnpm growth:provision --only plausible           # 计划模式：只读查询，列出缺什么
+pnpm growth:provision --only plausible --apply   # 执行：补齐 site、目标与属性
+```
+
+新建 site 需要本机钥匙串条目 `growth-plausible-owner-email`（实例属主邮箱）；SSH 别名与部署目录默认为 `plausible-ecs`、`/opt/plausible/deploy`。
+命令的参数、凭据与调用方式见模板仓库 `docs/runbooks/growth-provision.md` 和 change `add-growth-autoprovision` 的决策 5。
+
+命令不可用时手工兜底：在实例后台按模板仓库 `docs/analytics.md` §4 添加 site、8 个事件目标和 5 个自定义属性。
 
 ## 备份与恢复
 
@@ -84,8 +95,11 @@ docker compose start plausible
 ## 升级
 
 1. 读上游 community-edition 对应版本的发布说明和 `compose.yml` 改动，同步到本目录。
-2. 先跑一次 `backup.sh`。
-3. 改 `compose.yml` 的镜像标签，提交后在服务器 `git pull && docker compose pull && docker compose up -d`。
+2. 升级前在任一模板族仓库运行只读冒烟 `pnpm growth:provision --env staging --only plausible`（计划模式，不加 `--apply`），应为「已就绪」或「待执行」。
+   失败（rpc 报错）时，先对照新版本源码核对 change `add-growth-autoprovision` 决策 5 中的函数签名（`Sites.get_by_domain` / `Sites.create`、
+   `Goals.for_site` / `Goals.find_or_create`、`Props.allow`、`Repo.get_by`），必要时先更新模板中的表达式，再升级。升级完成后再跑一次同样的冒烟。
+3. 先跑一次 `backup.sh`。
+4. 改 `compose.yml` 的镜像标签，提交后在服务器 `git pull && docker compose pull && docker compose up -d`。
 
 用本 fork 自行构建镜像时，在 `.env` 设置 `PLAUSIBLE_IMAGE`。
 
